@@ -11,6 +11,18 @@ concentrate within the day.
 > See the [bilingual project introduction](docs/project_introduction.md) for
 > the full story, methodology, limitations, and research framing.
 
+## At a glance
+
+- **Next month:** in the [archived backtests](output/tables/backtest_summary.csv),
+  penalised Poisson reduced mean fold RMSE from 2.310 to 1.563 versus using
+  the same month a year earlier (32.3% lower across 12 origins in 2024).
+  It also overpredicted totals by 17.0% on average; it did not minimise MAE.
+- **Next twelve months:** ridge and seasonal naive were within 1% on RMSE
+  across six annual origins. Ridge won the MAE tie-break (1.38 vs 1.46).
+- **Interpretation:** these are historical, snapshot-specific results, not
+  a live forecast or a performance claim for a fresh refit. See the
+  [model card](MODEL_CARD.md) and [reproduction steps](#reproducibility).
+
 ## Overview
 
 This repository builds a predictive model for **monthly bicycle-theft record
@@ -32,7 +44,7 @@ course, and has since been reworked into a standalone predictive-modelling
 project: a rigorous time-aware validation strategy, fair baseline and
 multi-model comparison, nested chronological hyperparameter tuning, and
 interpretable diagnostics. The dataset was subsequently refreshed from the
-official open-data source (40,583 published rows, now spanning 2014–2026),
+official open-data source (40,583 raw rows; 40,524 retained from 2014 onwards),
 which extended the study period through 2025 and unlocked two new signal
 fields — **hour of day** and **premises type** — used in the hotspot analysis.
 
@@ -49,7 +61,7 @@ task (see Model Comparison). Calendar 2025 is kept as a repeatedly-viewed
 ```mermaid
 flowchart LR
     A[Official Toronto Police<br/>open-data snapshot] --> B[scripts/download_data.py<br/>ArcGIS pagination + ID completeness]
-    B --> C[scripts/convert_data.py<br/>schema checks + atomic conversion]
+    B --> C[scripts/convert_data.py<br/>schema checks + staged conversion]
     C --> D[data/raw/bicycle.csv<br/>and bicycle_enhanced.csv]
     D --> E[src/prepare_data.R<br/>audit + monthly panel]
     R[data/reference/<br/>neighborhood_coordinates.csv] --> E
@@ -104,15 +116,13 @@ flowchart TD
 
 ## Dataset
 
-- **Source**: [Toronto Police Service — Bicycle Thefts Open Data]
-  (https://data.torontopolice.on.ca/datasets/TorontoPS::bicycle-thefts-open-data)
-  (also listed on the [City of Toronto Open Data Portal]
-  (https://open.toronto.ca/dataset/bicycle-thefts/)). Individual incident
+- **Source**: [Toronto Police Service — Bicycle Thefts Open Data](https://data.torontopolice.on.ca/datasets/TorontoPS::bicycle-thefts-open-data)
+  (also listed on the [City of Toronto Open Data Portal](https://open.toronto.ca/dataset/bicycle-thefts/)). Individual incident
   records with occurrence date, neighbourhood, cost, premises type, and
   coordinates. Location coordinates are deliberately offset to the nearest road
   intersection by the publisher for privacy; all analysis is therefore at
   neighbourhood, not address, granularity.
-- **Scale**: 40,524 published rows (2014–2026) → 20,304 neighbourhood-month
+- **Archived data**: 40,524 retained rows (2014 through June 2026) → 20,304 neighbourhood-month
   observations (141 neighbourhood units × 144 months, 2014-01 to 2025-12;
   140 named neighbourhoods + the `NSA` unknown area).
 - **Key variables**: `date`, `neighborhood`, `bike_cost`, `location`
@@ -203,7 +213,9 @@ saved to `output/tables/tuning_traces.csv`.
 **Model-selection rule (predeclared)**:
 
 > Primary metric: mean outer-fold RMSE, per horizon.
-> Tie-break: lower mean MAE when mean RMSE differs by less than 1%.
+> Among models tied for best mean RMSE or less than 1% above it, choose
+> the lowest mean MAE.
+> Break exact MAE ties by lower mean RMSE, then alphabetical model name.
 > Selection is made per horizon; if the horizons disagree, both selections are
 > reported — no global champion is forced.
 > 2025 retrospective scores are descriptive and do not change selection.
@@ -221,7 +233,7 @@ would otherwise cause explosive extrapolation and leakage).
 
 ## Baseline Models
 
-Three simple baselines establish a lower bound:
+Four simple baselines provide reference forecasts:
 
 | Baseline | Description |
 |---|---|
@@ -268,37 +280,37 @@ tie-break mean MAE within 1%). Full per-fold results:
 
 | Model | mean MAE | mean RMSE (±sd) | mean R² | mean total bias | worst-fold RMSE |
 |---|---:|---:|---:|---:|---:|
-| **Poisson (area, tuned)** ✓ selected | **1.01** | **1.56 ± 0.50** | **0.745** | **+17.0%** | 2.36 |
-| Basis Ridge (tuned) | 0.905 | 1.61 ± 0.57 | 0.738 | −4.0% | 2.87 |
-| Basis OLS (log) | 0.906 | 1.61 ± 0.56 | 0.734 | −3.6% | 2.83 |
-| Recent 12-mo mean | 1.11 | 2.07 ± 0.57 | 0.241 | +40.0% | 3.22 |
-| Neighbourhood mean | 1.25 | 2.20 ± 0.58 | −0.036 | +64.4% | 3.28 |
-| Seasonal naive | 1.23 | 2.31 ± 0.81 | 0.447 | +8.0% | 3.42 |
-| Poisson (compact) | 1.42 | 2.51 ± 0.99 | 0.448 | +8.1% | 4.11 |
-| Negative-binomial | 1.47 | 2.65 ± 1.16 | 0.377 | +16.8% | 4.44 |
-| Global mean | 2.17 | 3.57 ± 1.19 | −0.196 | +64.4% | 5.92 |
+| **Poisson (area, tuned)** ✓ selected | **1.007** | **1.563 ± 0.499** | **0.744** | **+17.0%** | **2.354** |
+| Basis Ridge (tuned) | 0.905 | 1.608 ± 0.567 | 0.738 | -4.0% | 2.869 |
+| Basis OLS (log) | 0.906 | 1.612 ± 0.555 | 0.734 | -3.6% | 2.832 |
+| Recent 12-mo mean | 1.115 | 2.067 ± 0.571 | 0.241 | +40.0% | 3.219 |
+| Neighbourhood mean | 1.245 | 2.198 ± 0.581 | -0.036 | +64.4% | 3.285 |
+| Seasonal naive | 1.233 | 2.310 ± 0.806 | 0.447 | +8.0% | 3.418 |
+| Poisson (compact) | 1.417 | 2.512 ± 0.990 | 0.448 | +8.1% | 4.113 |
+| Negative-binomial | 1.471 | 2.651 ± 1.156 | 0.377 | +16.8% | 4.444 |
+| Global mean | 2.174 | 3.573 ± 1.191 | -0.196 | +64.4% | 5.916 |
 
 **Horizon 12 — annual planning** (6 expanding annual origins, 2019–2024):
 
 | Model | mean MAE | mean RMSE (±sd) | mean R² | mean total bias | worst-fold RMSE |
 |---|---:|---:|---:|---:|---:|
-| **Basis Ridge (tuned)** ✓ selected | **1.38** | **2.93 ± 0.80** | **0.613** | **−5.9%** | 3.85 |
-| Seasonal naive | 1.46 | 2.93 ± 0.36 | 0.605 | +6.9% | 3.44 |
-| Basis OLS (log) | 1.39 | 2.94 ± 0.78 | 0.609 | −4.6% | 3.84 |
-| Neighbourhood mean | 1.55 | 3.10 ± 0.55 | 0.570 | +12.4% | 3.81 |
-| Recent 12-mo mean | 1.53 | 3.10 ± 0.59 | 0.569 | +6.9% | 3.85 |
-| Poisson (area, tuned) | 1.64 | 3.65 ± 2.27 | 0.271 | +11.1% | 7.87 |
-| Global mean | 2.48 | 4.72 ± 0.68 | −0.005 | +12.4% | 5.82 |
-| Poisson (compact) | 2.72 | 5.93 ± 5.11 | −1.44 | +58.8% | 16.3 |
-| Negative-binomial | 3.82 | 8.86 ± 8.30 | −5.04 | +116.3% | 25.4 |
+| **Basis Ridge (tuned)** ✓ selected | **1.383** | **2.931 ± 0.795** | **0.613** | **-5.9%** | **3.852** |
+| Seasonal naive | 1.455 | 2.930 ± 0.357 | 0.605 | +6.9% | 3.442 |
+| Basis OLS (log) | 1.392 | 2.943 ± 0.776 | 0.609 | -4.6% | 3.836 |
+| Neighbourhood mean | 1.553 | 3.098 ± 0.545 | 0.570 | +12.4% | 3.810 |
+| Recent 12-mo mean | 1.530 | 3.101 ± 0.585 | 0.569 | +6.9% | 3.849 |
+| Poisson (area, tuned) | 1.640 | 3.653 ± 2.265 | 0.271 | +11.1% | 7.873 |
+| Global mean | 2.480 | 4.724 ± 0.682 | -0.005 | +12.4% | 5.820 |
+| Poisson (compact) | 2.723 | 5.933 ± 5.113 | -1.438 | +58.8% | 16.349 |
+| Negative-binomial | 3.823 | 8.861 ± 8.299 | -5.040 | +116.3% | 25.396 |
 
 Reading of the two tables:
 
-- **Horizon 1 selects the penalised Poisson** (RMSE 1.56 vs ridge 1.61, a 3.2%
+- **Horizon 1 selects the penalised Poisson** (RMSE 1.56 vs ridge 1.61, a 2.7%
   margin, above the 1% tie-break band). Monthly refitting lets its conditional-
   mean count link track the level closely.
 - **Horizon 12 selects the tuned ridge-on-log**, via the tie-break over the
-  seasonal naive baseline (equal mean RMSE 2.93, lower mean MAE 1.38 vs 1.46).
+  seasonal naive baseline (both mean RMSEs round to 2.93, lower mean MAE 1.38 vs 1.46).
   On the annual task the ridge is far more stable fold-to-fold (sd 0.80 vs
   Poisson's 2.27; worst fold 3.85 vs 7.87).
 - The two horizons therefore name **different** models; both are reported.
@@ -358,8 +370,9 @@ Retrospective 2025 scores (descriptive only; models refit on 2014–2024, per
   `output/tables/backtransform_corrections.csv` therefore rejects a simple
   global multiplicative correction and provides no causal decomposition of
   the 2025 gap.
-- **Residuals are approximately centred** near zero on the count scale for
-  the selected models, indicating low average cell-level bias.
+- **Check aggregate bias as well as cell-level error.** In the archived 2025
+  window, the ridge model predicted about 1,331 rows and Poisson about 2,739,
+  against 2,125 observed rows.
 - **Largest absolute errors occur at high-count cells**: the target is a
   skewed count, so absolute error grows with the magnitude of the true count.
 - **The ridge model tends to smooth peaks** — extremely high months are
@@ -422,23 +435,40 @@ year.
 
 ## Automated refresh and forecasting
 
-The repository includes two scheduled GitHub Actions. `monthly-data-refresh`
-downloads the official ArcGIS snapshot, verifies pagination and identifiers,
-converts it atomically, and opens a reviewable pull request containing only
-`output/data_refresh_manifest.json` (large raw CSV files stay out of git).
-`annual-forecast` runs on 7 January, requires all twelve occurrence months of
-the configured complete year, reruns the chronological pipeline, and opens a
-pull request with the next-year forecast CSV, manifest, and model metadata.
-Both workflows can also be started manually. They never silently overwrite
-`main`; a human reviews and merges each pull request. A fresh snapshot is not
-evidence that the target is a distinct-crime count: the project continues to
-forecast published record rows, as documented below.
+Both jobs support manual runs under **Actions → Run workflow**. Scheduled
+runs use the default branch. The jobs have read-only repository access: they
+do not push commits, open pull requests or replace checked-in results.
+
+| Job | Schedule (UTC) | Download from a successful run → Artifacts |
+|---|---|---|
+| [Monthly data refresh](.github/workflows/data-refresh.yml) | 03:17 on the first of each month | `monthly-data-refresh`: a JSON manifest with file hashes, counts and dates; no model refit |
+| [Annual forecast](.github/workflows/annual-forecast.yml) | 03:23 on 7 January | `annual-forecast`: next-year forecast CSV, forecast manifest and model metadata |
+
+Artifacts are retained for 30 days. Anyone with read access to this public
+repository can download them when signed in. Raw source files and fitted
+RDS objects are not uploaded. Review hashes, cutoff, target year and selected
+model before using the results. Any change to the published tables is a
+separate manual decision.
+
+By default the annual job uses the previous UTC calendar year. A manual run
+can specify an earlier complete year. It checks for **at least one occurrence
+in each month**, reruns selection, then fits through the specified year and
+forecasts the next twelve months. Month coverage does not establish that
+late reports or revisions are complete. If the source is missing a month,
+the run stops; retry manually after the source catches up.
+
+The annual exporter requires the new run manifest from the same data,
+reference coordinates, cutoff year and backtest summary. The archived
+manifest pre-dates the summary hash; rerun the pipeline before exporting.
+If a baseline wins the annual backtest, the exporter uses it rather than
+forcing a tuned model.
 
 ## Repository Structure
 
 ```
 
 ├── README.md
+├── MODEL_CARD.md         # evidence, intended use and interpretation
 ├── data_dictionary.md   # counting / time / geography / duplication calibre
 ├── requirements.txt
 ├── renv.lock             # pinned R dependency graph
@@ -462,6 +492,7 @@ forecast published record rows, as documented below.
 │   ├── backtransform_bias.R # training-only correction experiment
 │   ├── artifacts.R        # serialisable model fit/predict contract
 │   ├── predict.R          # forecast from a saved artifact
+│   ├── forecast_next_year.R # refit and forecast one complete calendar year
 │   └── run_pipeline.R     # end-to-end entry point
 ├── test/
 │   ├── helper.R           # synthetic-data builders
@@ -483,10 +514,12 @@ forecast published record rows, as documented below.
 
 ## Reproducibility
 
-- **Language**: R (>= 4.2) for modelling; Python 3 for the data download and
+- **Language**: R (4.6.1 in the archived run) for modelling; Python 3 for the data download and
   conversion scripts (standard library only).
 - **Dependencies**: `renv.lock` pins the complete package graph. Restore it
-  with `install.packages("renv")` followed by `renv::restore()`.
+  from the repository root with `Rscript -e 'renv::restore(prompt = FALSE)'`.
+  The project’s `.Rprofile` bootstraps renv on first use. Use a clean checkout:
+  running the pipeline rewrites files under `output/`.
 - **Tests**: run the full suite from the project root:
   ```bash
   Rscript test/run_tests.R                 # R data/leakage/validation tests
@@ -497,15 +530,28 @@ forecast published record rows, as documented below.
   ```bash
   python3 scripts/download_data.py   # writes data/raw/bicycle_raw_latest.csv
   python3 scripts/convert_data.py    # writes bicycle.csv + bicycle_enhanced.csv
+  python3 scripts/build_data_refresh_manifest.py
   ```
 - **Run the monthly pipeline** from the project root:
   ```bash
   Rscript src/run_pipeline.R
   ```
 - **Use a saved model artifact** (forecast is relative to its recorded training
-  cutoff):
+  cutoff; the example assumes ridge was selected in your run):
   ```bash
   Rscript src/predict.R output/models/basis_ridge_tuned_.rds 12 output/forecast.csv
+  ```
+- **Rehearse a complete-year forecast** in a clean checkout with prepared
+  data. This example refits through 2025; its 2026 output is a retrospective
+  exercise, not a prediction made in real time. Run as one Bash block:
+  ```bash
+  (
+    set -e
+    export STAT3888_END_YEAR=2025
+    python3 scripts/check_complete_year.py "$STAT3888_END_YEAR"
+    Rscript src/run_pipeline.R
+    Rscript src/forecast_next_year.R "$STAT3888_END_YEAR"
+  )
   ```
 - **Run the hourly hotspot analysis**:
   ```bash

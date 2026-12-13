@@ -54,6 +54,7 @@ main <- function() {
 
   message("1/7 Loading and auditing raw data ...")
   raw <- read_bicycle(paths$raw_data)
+  check_occurrence_coverage(raw, retro_year)
   audit <- audit_bicycle(raw)
   data_hash <- digest_file(paths$raw_data)
 
@@ -318,6 +319,8 @@ main <- function() {
   files <- substring(files, nchar(paths$root) + 2L)
   manifest <- list(generated_at=format(Sys.time(),tz="UTC"),data_hash=data_hash,
     reference_hash=digest_file(paths$reference_coordinates),
+    retrospective_year=retro_year,
+    summary_hash=digest_file(file.path(paths$table_dir, "backtest_summary.csv")),
     selected_h1=selected_h1,selected_h12=selected_h12,
     retrospective_protocol = sprintf(
       "Fit through %d; predict all 12 months of %d without updating",

@@ -6,14 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
@@ -21,16 +22,10 @@ jobs:
       - run: python3 scripts/convert_data.py
       - run: python3 scripts/build_data_refresh_manifest.py
       - run: python3 -m unittest discover -s test -p 'test_*.py' -v
-      - uses: peter-evans/create-pull-request@v7
+      - name: Save data refresh manifest for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          branch: automation/data-refresh
-          delete-branch: true
-          title: "chore(data): refresh official bicycle-theft snapshot"
-          commit-message: "chore(data): refresh official bicycle-theft snapshot"
-          body: |
-            Automated monthly refresh from the Toronto Police Service ArcGIS source.
-
-            Raw CSV snapshots remain ignored; review the generated provenance manifest
-            and CI checks before merging.
-          add-paths: |
-            output/data_refresh_manifest.json
+          name: monthly-data-refresh
+          path: output/data_refresh_manifest.json
+          if-no-files-found: error
+          retention-days: 30
