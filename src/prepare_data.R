@@ -25,7 +25,21 @@ records_as_of <- function(raw, cutoff) {
   if(!"report_date" %in% names(raw)) stop("report_date is required for as-of filtering")
   cutoff <- as.Date(cutoff)
   report <- as.Date(raw$report_date)
-  raw[!is.na(report) & report<=cutoff & raw$date<=cutoff, ,drop=FALSE]
+  raw[!is.na(report) & !is.na(raw$date) & report<=cutoff & raw$date<=cutoff, ,drop=FALSE]
+}
+
+# Check the observed citywide series BEFORE balancing the panel. A missing
+# source month must not silently become zero thefts in every neighbourhood.
+# Month coverage does not imply that all delayed reports have arrived.
+check_occurrence_coverage <- function(raw, end_year, start_year = START_YEAR) {
+  expected <- seq(as.Date(sprintf("%d-01-01", start_year)),
+                  as.Date(sprintf("%d-12-01", end_year)), by = "month")
+  missing <- setdiff(format(expected, "%Y-%m"), format(raw$date, "%Y-%m"))
+  if (length(missing)) {
+    stop("Missing occurrence months before panel completion: ",
+         paste(missing, collapse = ", "))
+  }
+  invisible(TRUE)
 }
 
 # Read the raw CSV and validate its schema, then parse date columns.

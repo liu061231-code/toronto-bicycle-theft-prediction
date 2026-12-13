@@ -80,3 +80,40 @@ test_that("ridge tuning handles a constant chronological response", {
   expect_true(is.finite(tuned$best_lambda))
   expect_true(all(is.finite(tuned$grid$RMSE)))
 })
+
+test_that("source coverage is checked before balancing months", {
+  raw <- data.frame(date = seq(as.Date("2024-01-01"), by = "month", length.out = 12))
+  expect_true(check_occurrence_coverage(raw, 2024L, 2024L))
+  expect_error(check_occurrence_coverage(raw[-7, , drop = FALSE], 2024L, 2024L), "2024-07")
+})
+
+test_that("constant ridge artifacts survive correction, reload and single-month forecasts", {
+  raw <- make_synthetic_raw(n_years = 6)
+  d <- make_monthly_panel(raw, make_neighborhood_coordinates(raw))$panel
+  tr <- d[d$time_index <= 72, ]
+  tr$theft_count <- 2L
+  for (method in c("naive", "smearing", "lognormal")) {
+    a <- fit_artifact(tr, "Basis Ridge (tuned)", 0.1, method)
+    path <- tempfile(fileext = ".rds")
+    saveRDS(a, path)
+    f <- forecast_from_artifact(readRDS(path), 1L)
+    expect_equal(f$predicted, rep(2, nrow(a$coordinates)))
+    expect_true(all(f$month == as.Date("2020-01-01")))
+    unlink(path)
+  }
+  expect_error(forecast_from_artifact(a, 1.5), "integer")
+  expect_error(fit_artifact(tr, "Basis Ridge (tuned)", NA_real_), "lambda")
+})
+
+test_that("a seasonal baseline winner can forecast without hidden future labels", {
+  raw <- make_synthetic_raw(n_years = 6)
+  d <- make_monthly_panel(raw, make_neighborhood_coordinates(raw))$panel
+  tr <- d[d$time_index <= 72, ]
+  tr$theft_count <- seq_len(nrow(tr)) %% 13
+  a <- fit_artifact(tr, "Seasonal naive")
+  f <- forecast_from_artifact(a, 12L)
+  expect_equal(nrow(f), 12L * nrow(a$coordinates))
+  expect_equal(f$predicted, tr$theft_count[tr$year == 2019])
+  a$coordinates <- rbind(a$coordinates, a$coordinates[1, ])
+  expect_error(forecast_from_artifact(a, 12L), "one coordinate")
+})

@@ -141,3 +141,14 @@ test_that("SELECTION_RULE is declared and matches its README anchors", {
   expect_true(isTRUE(SELECTION_RULE$per_horizon))
   expect_true(grepl("descriptive", SELECTION_RULE$retrospective_note))
 })
+
+test_that("exact ties yield one stable winner per horizon, including zero RMSE", {
+  bt <- tibble::tibble(
+    task_horizon = rep(c(1L, 12L), each = 3L),
+    model = rep(c("B", "A", "C"), 2), MAE = c(0, 0, 1, 1, 1, .5),
+    RMSE = c(0, 0, 1, 2, 2, 2.02), R2 = 0, total_bias = 0,
+    nonzero_MAE = 0, active_MAE = 0
+  )
+  res <- summarise_backtest(bt)
+  expect_equal(res$model[res$selected], c("A", "A"))
+})

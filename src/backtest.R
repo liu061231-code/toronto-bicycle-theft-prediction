@@ -158,7 +158,7 @@ summarise_backtest <- function(backtest_results) {
       worst_fold_RMSE = max(RMSE),
       .groups = "drop"
     ) |>
-    dplyr::arrange(task_horizon, mean_RMSE)
+    dplyr::arrange(task_horizon, mean_RMSE, model)
 
   # Predeclared selection per horizon: min mean RMSE; tie-break mean MAE
   # when mean RMSE differs by less than 1%.
@@ -166,8 +166,10 @@ summarise_backtest <- function(backtest_results) {
     dplyr::group_by(task_horizon) |>
     dplyr::mutate(
       best_rmse = min(mean_RMSE),
-      within_tol = mean_RMSE <= best_rmse * 1.01,
-      selected = within_tol & mean_MAE == min(mean_MAE[within_tol])
+      within_tol = mean_RMSE == best_rmse | mean_RMSE < best_rmse * 1.01,
+      # which.min keeps exactly one winner. Equal MAE resolves by the
+      # existing order: lower RMSE first, then alphabetical model ID.
+      selected = dplyr::row_number() == which.min(ifelse(within_tol, mean_MAE, Inf))
     ) |>
     dplyr::ungroup() |>
     dplyr::select(-best_rmse, -within_tol)

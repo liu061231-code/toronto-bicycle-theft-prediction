@@ -2,7 +2,7 @@
 """Build a deterministic provenance report for the latest downloaded data.
 
 Raw snapshots are intentionally ignored by git.  This small manifest is the
-auditable, reviewable record committed by the scheduled refresh workflow.
+auditable, reviewable artifact uploaded by the scheduled refresh workflow.
 """
 import csv
 import hashlib
@@ -67,7 +67,7 @@ def main() -> None:
     manifest = build_manifest()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rendered = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    # Avoid a noisy commit when the source snapshot has not changed.
+    # Keep the manifest stable when the source snapshot has not changed.
     if OUT.exists() and OUT.read_text(encoding="utf-8") == rendered:
         print(f"unchanged: {OUT}")
         return
